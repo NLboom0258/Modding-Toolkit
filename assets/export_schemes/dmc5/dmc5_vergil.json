@@ -503,7 +503,145 @@
       ]
     },
     {
-      "name": "特效-玩家Vergil残影",
+      "name": "特效-玩家Vergil残影-集中槽1",
+      "base_path": "x64/vfx/mesh/mesh_character/pl0800",
+      "entries": [
+        {
+          "id": "vfx_pl0800_warp_yamato_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_00.mdf2.10"
+          ],
+          "note": "阎魔刀残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_mirage_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_01.mdf2.10"
+          ],
+          "note": "幻影剑/魅影刃残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_beowulf_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_02.mdf2.10"
+          ],
+          "note": "贝奥武夫残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_body_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_00.mdf2.10"
+          ],
+          "note": "身体残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_head_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_01.mdf2.10"
+          ],
+          "note": "头部残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_hair_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_02.mdf2.10"
+          ],
+          "note": "头发残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_majin_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_00.mdf2.10"
+          ],
+          "note": "真魔人残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_wing_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_01.mdf2.10"
+          ],
+          "note": "翅膀残影(集中槽等级1)"
+        },
+        {
+          "id": "vfx_pl0800_warp_tail_c1",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_02.mdf2.10"
+          ],
+          "note": "尾巴残影(集中槽等级1)"
+        }
+      ]
+    },
+    {
+      "name": "特效-玩家Vergil残影-集中槽2",
+      "base_path": "x64/vfx/mesh/mesh_character/pl0800",
+      "entries": [
+        {
+          "id": "vfx_pl0800_warp_yamato_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_03.mdf2.10"
+          ],
+          "note": "阎魔刀残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_mirage_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_04.mdf2.10"
+          ],
+          "note": "幻影剑/魅影刃残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_beowulf_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_00_05.mdf2.10"
+          ],
+          "note": "贝奥武夫残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_body_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_03.mdf2.10"
+          ],
+          "note": "身体残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_head_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_04.mdf2.10"
+          ],
+          "note": "头部残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_hair_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_01_05.mdf2.10"
+          ],
+          "note": "头发残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_majin_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_04.mdf2.10"
+          ],
+          "note": "真魔人残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_wing_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_05.mdf2.10"
+          ],
+          "note": "翅膀残影(集中槽等级2)"
+        },
+        {
+          "id": "vfx_pl0800_warp_tail_c2",
+          "mdf2": [
+            "mesh_03_pl0800_warp_000_02_06.mdf2.10"
+          ],
+          "note": "尾巴残影(集中槽等级2)"
+        }
+      ]
+    },
+    {
+      "name": "特效-玩家Vergil残影-真魔人蓄满",
       "base_path": "x64/vfx/mesh/mesh_character/pl0800",
       "entries": [
         {
@@ -512,78 +650,6 @@
             "mesh_03_pl0800_charge_000_00_00.mdf2.10"
           ],
           "note": "真魔人蓄满时产生的残影"
-        },
-        {
-          "id": "vfx_pl0800_warp_yamato",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_00_00.mdf2.10",
-            "mesh_03_pl0800_warp_000_00_03.mdf2.10"
-          ],
-          "note": "阎魔刀残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_mirage",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_00_01.mdf2.10",
-            "mesh_03_pl0800_warp_000_00_04.mdf2.10"
-          ],
-          "note": "幻影剑/魅影刃残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_beowulf",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_00_02.mdf2.10",
-            "mesh_03_pl0800_warp_000_00_05.mdf2.10"
-          ],
-          "note": "贝奥武夫残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_body",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_01_00.mdf2.10",
-            "mesh_03_pl0800_warp_000_01_03.mdf2.10"
-          ],
-          "note": "身体残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_head",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_01_01.mdf2.10",
-            "mesh_03_pl0800_warp_000_01_04.mdf2.10"
-          ],
-          "note": "头部残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_hair",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_01_02.mdf2.10",
-            "mesh_03_pl0800_warp_000_01_05.mdf2.10"
-          ],
-          "note": "头发残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_majin",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_02_00.mdf2.10",
-            "mesh_03_pl0800_warp_000_02_04.mdf2.10"
-          ],
-          "note": "真魔人残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_wing",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_02_01.mdf2.10",
-            "mesh_03_pl0800_warp_000_02_05.mdf2.10"
-          ],
-          "note": "翅膀残影(两版)"
-        },
-        {
-          "id": "vfx_pl0800_warp_tail",
-          "mdf2": [
-            "mesh_03_pl0800_warp_000_02_02.mdf2.10",
-            "mesh_03_pl0800_warp_000_02_06.mdf2.10"
-          ],
-          "note": "尾巴残影(两版)"
         }
       ]
     },
