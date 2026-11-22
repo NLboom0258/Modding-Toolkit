@@ -674,6 +674,28 @@
           "note": "幻影剑"
         }
       ]
+    },
+    {
+      "name": "预览链",
+      "base_path": "x64/prefab/menu/gallery/viewer/chain",
+      "default_enabled": false,
+      "entries": [
+        {
+          "id": "viewer_pl0300_body",
+          "chain": "pl0300_viewer.chain.21",
+          "note": "模型预览页的身体物理链"
+        },
+        {
+          "id": "viewer_pl0300_03_hair",
+          "chain": "pl0300_03_viewer.chain.21",
+          "note": "模型预览页的头发物理链"
+        },
+        {
+          "id": "viewer_wp03_000",
+          "chain": "wp03_000_viewer.chain.21",
+          "note": "模型预览页的阎魔刀物理链"
+        }
+      ]
     }
   ]
 }
