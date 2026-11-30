@@ -275,10 +275,16 @@
         {
           "id": "vfx_pl0200_warp_body",
           "mdf2": [
-            "mesh_03_pl0200_warp_000_00_00.mdf2.10",
+            "mesh_03_pl0200_warp_000_00_00.mdf2.10"
+          ],
+          "note": "身体残影(原皮)"
+        },
+        {
+          "id": "vfx_pl0200_warp_body_c00",
+          "mdf2": [
             "mesh_03_pl0200_warp_000_00_03.mdf2.10"
           ],
-          "note": "身体残影(两版)"
+          "note": "身体残影(异色c00)；与原皮只差贴图，衣服/手/腿用 c00，身体仍用原版"
         },
         {
           "id": "vfx_pl0200_warp_head",
