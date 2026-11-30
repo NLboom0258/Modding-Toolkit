@@ -206,23 +206,17 @@ def convert_to_dds(filepath, dxgi_format_name, out_dir, generate_mips=True,
     """Convert an image (PNG/TGA/DDS/etc, whatever texconv itself supports) to a
     DX10-header DDS using the given DXGI format name (e.g. "BC7_UNORM_SRGB").
 
-    Treat sRGB output as encoded color input too. Setting an sRGB output format
-    without -srgb makes texconv encode untagged PNG/TGA bytes as if they were
-    linear, brightening the result. -srgb marks both sides of the conversion so
-    the top-level encoded values round-trip, while resizing and mip filtering
-    can operate in linear light. Linear/data formats do not receive this flag.
-
-    It *does* pass -srgbi for an _SRGB destination, and that is what keeps the
-    bytes untouched. DirectXTex reads the format's sRGB bit as a colour space,
-    not a label: given a non-sRGB input and an _SRGB destination it applies a
-    linear->sRGB encode. Measured with a flat 128,64,200 source, texconv turned
-    it into 188,137,229 (R8G8B8A8_UNORM_SRGB, directly readable from the file)
-    and produced a BC7 payload differing from BC7_UNORM's for the same source.
-    -srgbi declares the input sRGB, which is the truth for a source image, so
+    Treat sRGB output as encoded colour input too.  DirectXTex reads a format's
+    sRGB bit as a *colour space*, not a label: given a non-sRGB input and an
+    _SRGB destination it applies a linear->sRGB encode.  Measured with a flat
+    128,64,200 source, texconv turned it into 188,137,229 (R8G8B8A8_UNORM_SRGB,
+    directly readable from the file) and produced a BC7 payload differing from
+    BC7_UNORM's for the same source.  ``-srgb`` declares both sides encoded, so
     the two cancel exactly: measured byte-identical BC7 payloads against
-    BC7_UNORM, and values that round-trip unchanged. Linear destinations need
-    nothing — there the input's declared space already matches — which is why
-    that branch always looked right.
+    BC7_UNORM, and values that round-trip unchanged.  The mirror direction needs
+    it as well -- an _SRGB DDS source going to a linear format would otherwise be
+    decoded on the way in -- so either side being sRGB is enough; see
+    _is_srgb_source for the DDS half.
 
     Callers must still pass the format matching the texture's *role*, since that
     tag is what the shader honours (see core/mdf_tex_processor_base.py's
@@ -426,7 +420,7 @@ def convert_to_dds_area_mips(filepath, dxgi_format_name, out_dir, size=None,
     if not (_is_pot(w) and _is_pot(h)):
         raise ValueError(f"convert_to_dds_area_mips needs power-of-two dimensions, got {w}x{h}")
 
-    from .png_file import write_png_rgba8
+    from .tga_file import write_tga_rgba8
 
     stem = os.path.splitext(os.path.basename(filepath))[0]
     level = rgba.astype(np.float32) / 255.0  # (h, w, 4) in 0..1, row 0 = top
@@ -435,21 +429,21 @@ def convert_to_dds_area_mips(filepath, dxgi_format_name, out_dir, size=None,
     out_fmt = None
 
     while True:
-        tmp_png = os.path.join(out_dir, f"__area_mip_{stem}_{cw}x{ch}.png")
-        # write_png_rgba8 expects row 0 = bottom (Blender's own convention,
+        tmp_tga = os.path.join(out_dir, f"__area_mip_{stem}_{cw}x{ch}.tga")
+        # write_tga_rgba8 expects row 0 = bottom (Blender's own convention,
         # see its docstring); our arrays are row 0 = top throughout, so flip
         # only at this final handoff.
-        write_png_rgba8(tmp_png, level[::-1])
+        write_tga_rgba8(tmp_tga, level[::-1])
         level_dds = None
         try:
-            level_dds = convert_to_dds(tmp_png, dxgi_format_name, out_dir, generate_mips=False,
+            level_dds = convert_to_dds(tmp_tga, dxgi_format_name, out_dir, generate_mips=False,
                                        verbose=verbose, allow_slow_codec=allow_slow_codec)
             d = dds_file.read_dds(level_dds)
             mips.append(d.mips[0])
             out_fmt = d.dxgi_format
         finally:
-            if os.path.isfile(tmp_png):
-                os.remove(tmp_png)
+            if os.path.isfile(tmp_tga):
+                os.remove(tmp_tga)
             if level_dds and os.path.isfile(level_dds):
                 os.remove(level_dds)
 

@@ -834,18 +834,21 @@ def _compose_channels(slot_type, pbr_paths, pbr_channels, temp_dir, tex_name, pb
                   f"{len(colour_channels)} colour channel(s) at strength {strength:.2f}")
 
     abbrev   = BASE_TEXTURE_TYPE_ABBREV.get(slot_type, slot_type)
-    # Staged as PNG, not TGA -- see core/png_file.py for the measurement.  Short
-    # version: a TGA whose alpha plane is uniformly zero comes back from texconv
-    # fully opaque, and a uniformly-zero alpha plane is exactly what a 0-neutral
-    # quantity looks like.  DMC5's BaseMetalMap.A is metallic, defaults to 0, and
-    # was arriving in the game as 1.0.
+    # Staged as TGA -- see core/tga_file.py for the whole story.  The hazard that
+    # once pushed this to PNG (a TGA whose alpha plane is uniformly zero comes
+    # back from texconv fully opaque, and a uniformly-zero alpha plane is exactly
+    # what a 0-neutral quantity looks like) is answered end to end in that file:
+    # the writer puts an ID in the TGA's image-ID field, texconv_native
+    # .is_staging_tga recognises it and passes -tgazeroalpha, so an alpha we wrote
+    # as 0 stays 0.  DMC5's BaseMetalMap.A is metallic and defaults to 0, which is
+    # the case that made this visible.
     # DDS would skip texconv entirely, but write_slot_tex sends a .dds straight
     # to dds_to_tex, so it would ship this uncompressed RGBA8 buffer.
-    out_name = f"{tex_name}_{abbrev}_composed.png"
+    out_name = f"{tex_name}_{abbrev}_composed.tga"
     out_path = os.path.join(temp_dir, out_name)
 
-    from . import png_file
-    png_file.write_png_rgba8(out_path, result)
+    from . import tga_file
+    tga_file.write_tga_rgba8(out_path, result)
     return out_path
 
 
