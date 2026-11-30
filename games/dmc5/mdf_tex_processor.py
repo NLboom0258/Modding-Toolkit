@@ -141,7 +141,7 @@ class DMC5MdfTexProcessorSettings(bpy.types.PropertyGroup):
     )
     texture_base_path: bpy.props.StringProperty(
         name="Base Path",
-        description="Path under natives/STM/ (e.g. Character/pl0100)",
+        description="Path under natives/x64/ (e.g. character/player/pl0300_vergil)",
         default="",
     )
     materials:             bpy.props.CollectionProperty(type=MdfTexMaterialItem)
@@ -263,7 +263,7 @@ def register():
         channel_maps=DMC5_SLOT_CHANNEL_MAPS,
         tex_version=DMC5_TEX_VERSION,
         use_art_prefix=False,
-        path_fixed_prefix="",   # TODO(待确认)
+        path_fixed_prefix="",   # 无共享前缀：DMC5 的贴图直接放在 natives/x64/<base_path> 下
         null_tex_by_type=DMC5_NULL_TEX_BY_TYPE,
         srgb_slot_types=DMC5_SRGB_SLOT_TYPES,
         natives_root_key="dmc5_natives_root",
