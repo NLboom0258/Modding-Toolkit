@@ -351,6 +351,23 @@
           "note": "手杖(目录里没有 chain/物理)"
         }
       ]
+    },
+    {
+      "name": "预览链",
+      "base_path": "x64/prefab/menu/gallery/viewer/chain",
+      "default_enabled": true,
+      "entries": [
+        {
+          "id": "viewer_pl0200",
+          "chain": "pl0200_viewer.chain.21",
+          "note": "模型预览页：身体"
+        },
+        {
+          "id": "viewer_pl0200_03",
+          "chain": "pl0200_03_viewer.chain.21",
+          "note": "模型预览页：头发"
+        }
+      ]
     }
   ]
 }

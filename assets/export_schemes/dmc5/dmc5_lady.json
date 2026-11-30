@@ -310,6 +310,28 @@
           "note": "肩带(单独; root 在原点)"
         }
       ]
+    },
+    {
+      "name": "预览链",
+      "base_path": "x64/prefab/menu/gallery/viewer/chain",
+      "default_enabled": true,
+      "entries": [
+        {
+          "id": "viewer_pl0500",
+          "chain": "pl0500_viewer.chain.21",
+          "note": "模型预览页：身体"
+        },
+        {
+          "id": "viewer_pl0500_03",
+          "chain": "pl0500_03_viewer.chain.21",
+          "note": "模型预览页：头发"
+        },
+        {
+          "id": "viewer_pl0520",
+          "chain": "pl0520_viewer.chain.21",
+          "note": "模型预览页：身体-工装"
+        }
+      ]
     }
   ]
 }

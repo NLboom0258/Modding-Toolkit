@@ -1111,6 +1111,38 @@
           "note": "蓄力召唤的大型陨石"
         }
       ]
+    },
+    {
+      "name": "预览链",
+      "base_path": "x64/prefab/menu/gallery/viewer/chain",
+      "default_enabled": true,
+      "entries": [
+        {
+          "id": "viewer_pl0100",
+          "chain": "pl0100_viewer.chain.21",
+          "note": "模型预览页：身体"
+        },
+        {
+          "id": "viewer_pl0100_03_hair",
+          "chain": "pl0100_03_hair_viewer.chain.21",
+          "note": "模型预览页：头发"
+        },
+        {
+          "id": "viewer_pl0110_05",
+          "chain": "pl0110_05_viewer.chain.21",
+          "note": "模型预览页：翅膀-魔人形态"
+        },
+        {
+          "id": "viewer_pl0120_05",
+          "chain": "pl0120_05_viewer.chain.21",
+          "note": "模型预览页：翅膀-真魔人形态"
+        },
+        {
+          "id": "viewer_pl0130_03_hair",
+          "chain": "pl0130_03_hair_viewer.chain.21",
+          "note": "模型预览页：头发-沾土状态"
+        }
+      ]
     }
   ]
 }

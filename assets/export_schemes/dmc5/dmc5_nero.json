@@ -1080,6 +1080,38 @@
           "note": "可能是长按装弹时装入的特殊子弹，蓝色弹壳，空尖弹"
         }
       ]
+    },
+    {
+      "name": "预览链",
+      "base_path": "x64/prefab/menu/gallery/viewer/chain",
+      "default_enabled": true,
+      "entries": [
+        {
+          "id": "viewer_pl0000",
+          "chain": "pl0000_viewer.chain.21",
+          "note": "模型预览页：身体"
+        },
+        {
+          "id": "viewer_pl0000_03_hair",
+          "chain": "pl0000_03_hair_viewer.chain.21",
+          "note": "模型预览页：头发"
+        },
+        {
+          "id": "viewer_pl0010_03_hair",
+          "chain": "pl0010_03_hair_viewer.chain.21",
+          "note": "模型预览页：头发-魔人"
+        },
+        {
+          "id": "viewer_pl0010_06_wingr",
+          "chain": "pl0010_06_wingr_viewer.chain.21",
+          "note": "模型预览页：翅膀-魔人"
+        },
+        {
+          "id": "viewer_pl0010_07_wingl",
+          "chain": "pl0010_07_wingl_viewer.chain.21",
+          "note": "模型预览页：翅膀-魔人"
+        }
+      ]
     }
   ]
 }
