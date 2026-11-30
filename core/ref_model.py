@@ -12,10 +12,10 @@ MHWS  assets/reference_skeletons/mhws/       Blender's FBX importer
 MHRS  assets/mhrs/shadow/                    RE Mesh Editor's mesh importer
 RE4   assets/reference_skeletons/re4/        Blender's FBX importer
 RE9   assets/reference_skeletons/re9/        Blender's FBX importer
-DMC5  assets/dmc5/reference_models/          RE Mesh Editor's mesh importer
+DMC5  assets/reference_skeletons/dmc5/       Blender's FBX importer
 ===== ====================================== ===========================================
 
-Only MHWS/RE4/RE9 are FBX.  MHWI and MHRS are the games' own native model files,
+Only MHWS/RE4/RE9/DMC5 are FBX.  MHWI and MHRS are the games' own native model files,
 bundled as-is and read by the addon that understands them, because FBX cannot carry
 them intact: Blender's FBX exporter serialises an *array* custom property to a
 string, and MOD3 keeps one (``Mod3_Mesh_Unkn``, an int array).  Measured on the
@@ -29,11 +29,13 @@ So the dependency for these two is on the *importer*, never on another addon for
 the model itself.  MHWI users already need MHW Model Editor to export their mods,
 so this costs them nothing and drops the previous dependency on Modder Batch Tool.
 
-DMC5 is the other native-file case, for the opposite reason: its player bodies are
-``.mesh`` and RE Mesh Editor already reads the whole thing -- mesh, armature and
-all -- so there is nothing to convert and no second addon to depend on either.
-These are the four playable characters' own bodies, bundled as the game ships them
-(byte-identical to the unpacked originals, verified by hash).
+DMC5 was the other native-file case: its player bodies are ``.mesh`` and RE Mesh
+Editor reads the whole thing -- mesh, armature and all.  Those were shipped as the
+game's own files, byte-identical to the unpacked originals.  It is FBX now, for
+size rather than capability: four vanilla bodies are 35 MB, and a reference model
+only has to carry the skeleton plus a recognisable silhouette.  Decimating every
+mesh at 0.5 brings them to 38k-48k triangles each (22.7 MB total) with the bones
+untouched -- the rig is the part that matters for aligning, and it is unchanged.
 
 The facial merge does not apply to DMC5: its facial rig is a *separate head
 skeleton*, not a subtree of the body, so there is nothing on this rig for it to
@@ -122,17 +124,20 @@ MODELS = {
         ("leon", None, "fbx", ("re9", "leon.fbx")),
         ("grace", None, "fbx", ("re9", "grace.fbx")),
     ],
-    # The four playable characters, straight from the game's natives folder.  No
-    # label keys: these are character names and ``ident.capitalize()`` already
-    # spells them ("Dante", "Nero", "V", "Vergil"), so nothing needs translating.
+    # The four playable characters.  No label keys: these are character names and
+    # ``ident.capitalize()`` already spells them ("Dante", "Nero", "V", "Vergil"),
+    # so nothing needs translating.
     #
     # Single versions only, unlike the rest of the games here -- these are the
     # bodies the game ships, there is no second spelling to choose between.
+    #
+    # FBX since the reference models stopped shipping as the game's own .mesh:
+    # every mesh decimated at 0.5, bones untouched (see the module docstring).
     "DMC5": [
-        ("dante", None, "remesh", "assets/dmc5/reference_models/pl0100.mesh.1808282334"),
-        ("nero", None, "remesh", "assets/dmc5/reference_models/pl0000.mesh.1808282334"),
-        ("v", None, "remesh", "assets/dmc5/reference_models/pl0200.mesh.1808282334"),
-        ("vergil", None, "remesh", "assets/dmc5/reference_models/pl0800.mesh.1808282334"),
+        ("dante", None, "fbx", ("dmc5", "dante.fbx")),
+        ("nero", None, "fbx", ("dmc5", "nero.fbx")),
+        ("v", None, "fbx", ("dmc5", "v.fbx")),
+        ("vergil", None, "fbx", ("dmc5", "vergil.fbx")),
     ],
 
     # The vanilla ch001_00_00 body the cross-game port measures against, doubling as
