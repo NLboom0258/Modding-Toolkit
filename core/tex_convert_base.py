@@ -532,7 +532,7 @@ def _grade_applies(s):
 
 
 def _apply_color_grade_file(path, mode, out_dir, name_hint):
-    """Run core.color_grade over *path* and stage the result as a PNG.
+    """Run core.color_grade over *path* and stage the result as a TGA.
 
     Separate from _apply_color_adjustments on purpose: that one is a manual
     per-image tweak in Photoshop's units, this is the fixed three-way mode the
