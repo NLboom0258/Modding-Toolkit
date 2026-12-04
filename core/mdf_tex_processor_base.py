@@ -43,6 +43,9 @@ _PBR_TYPE_LABEL_KEYS = {
     'cavity':       "core.mdf_tex_processor_base.pbr_cavity",
     'translucency': "core.mdf_tex_processor_base.pbr_translucency",
     'sss':          "core.mdf_tex_processor_base.pbr_sss",
+    # DMC5 only: the alpha channel of an ...EmissiveMap ATOS slot is a *mask*
+    # that multiplies BaseMetalMap.rgb x VAR_EmissiveColor -- not an emissive
+    # colour.  Kept as its own type so the two can never be fed into each other.
     'emissive_mask': "core.mdf_tex_processor_base.pbr_emissive_mask",
 }
 
@@ -78,7 +81,9 @@ PBR_DEFAULTS = {
     # 1-neutral: the constant both SSS channels were written with before they
     # had an input, so an unconnected SSS exports exactly as it used to.
     'sss':          [1.0, 1.0, 1.0, 1.0],
-    # 0-neutral: unconnected means "nothing glows".
+    # 0-neutral, unlike sss: an unconnected emissive mask must switch emission
+    # off (0), not leave it on -- in DMC5 a whole-white mask would make the
+    # material emit everywhere.
     'emissive_mask': [0.0, 0.0, 0.0, 1.0],
 }
 
@@ -86,15 +91,7 @@ PBR_DEFAULTS = {
 PBR_CHANNEL_SELECTABLE = {'alpha', 'roughness', 'metallic', 'ao', 'cavity', 'translucency',
                           'sss', 'emissive_mask'}
 
-# Slot types that should be converted as BC7_UNORM_SRGB (colour / emissive data).
-#
-# This is the set of names *every* RE Engine game shares.  A game whose albedo
-# slot is called something else extends it in its own MdfTexProcessBase subclass
-# (``_srgb_slot_types``) rather than adding here -- DMC5's ``BaseMetalMap``, for
-# instance, exists in no other game, and a game-specific name in this list would
-# be a fact with no visible owner.  (Getting that wrong is not cosmetic: a colour
-# texture written without the sRGB tag renders washed out, see
-# core/slot_resolver.resolve_slot_dds_format.)
+# Slot types that should be converted as BC7_UNORM_SRGB (colour / emissive data)
 SRGB_SLOT_TYPES = {'BaseDielectricMap', 'BaseAlphaMap', 'EmissiveMap', 'Emissive_ColorMap', 'BaseShiftMap'}
 
 # Slot types whose G/A pair needs the hemi-octahedral encode (core/re_normal_pack.py)
@@ -553,11 +550,16 @@ def make_mdf_path(base_path, tex_name, slot_type, abbrev_map, use_art_prefix=Tru
 
 def make_disk_path(natives_root, base_path, tex_name, slot_type, abbrev_map, tex_version,
                    use_art_prefix=True, platform_segment='STM'):
-    """Absolute filesystem path for the .tex file."""
+    """Absolute filesystem path for the .tex file.
+
+    ``platform_segment`` is the game's ``natives/<platform>/`` directory: 'STM'
+    for every RE game here except DMC5, which ships under ``natives/x64``.
+    """
     abbrev = abbrev_map.get(slot_type, slot_type)
     parts  = base_path.strip('/\\').replace('\\', '/').split('/')
     mid    = os.path.join('Art', *parts) if use_art_prefix else os.path.join(*parts)
-    rel    = os.path.join('natives', platform_segment, mid, f"{tex_name}_{abbrev}.tex.{tex_version}")
+    rel    = os.path.join('natives', platform_segment, mid,
+                          f"{tex_name}_{abbrev}.tex.{tex_version}")
     return os.path.join(natives_root, rel)
 
 
@@ -645,8 +647,7 @@ def _compose_channels(slot_type, pbr_paths, pbr_channels, temp_dir, tex_name, pb
                        pbr_arrays=None, octahedral=True):
     """Compose a packed texture from PBR inputs for the given slot type.
     channel_maps: optional override; defaults to BASE_SLOT_CHANNEL_MAPS.
-    Channel map values: tuple (pbr_type, ch_idx[, True]) | None (=0.0) | float (constant)
-        | 'normal_z' (reconstructed from the slots' own R/G, see below).
+    Channel map values: tuple (pbr_type, ch_idx[, True]) | None (=0.0) | float (constant).
     normal_flip_g: when True, inverts the G channel of the normal map (OpenGL to DirectX).
     bake_ao_into_color: multiply the AO map into this slot's colour channels.  For
         a game with no AO slot that is the only way to keep an AO map at all --
@@ -751,10 +752,6 @@ def _compose_channels(slot_type, pbr_paths, pbr_channels, temp_dir, tex_name, pb
         if isinstance(src, (int, float)):
             result[:, :, out_i] = float(src)
             continue
-        if src == 'normal_z':
-            # Filled in below, once R and G are final -- it reads them back, so
-            # the reconstruction follows normal_flip_g and any rule inversion.
-            continue
         pbr_type = src[0]
         in_ch_i  = src[1]
         invert   = len(src) > 2 and src[2] is True
@@ -777,26 +774,6 @@ def _compose_channels(slot_type, pbr_paths, pbr_channels, temp_dir, tex_name, pb
             if normal_flip_g and pbr_type == 'normal' and in_ch_i == 1:
                 data = 1.0 - data
             result[:, :, out_i] = data
-
-    z_channels = [ch for ch, src in ch_map.items() if src == 'normal_z']
-    if z_channels:
-        # A unit normal satisfies x^2 + y^2 + z^2 = 1, so Z is fully determined
-        # by the other two.  Reconstructing it -- rather than reading the
-        # source's own B -- is the only rule that works for both kinds of input:
-        # a full XYZ map agrees by construction (minus that channel's
-        # compression noise), while an RG-only map has nothing usable in B and
-        # would otherwise flatten the normal outright.
-        #
-        # Slots that want this say so in their game's *_SLOT_CHANNEL_MAPS with
-        # 'B': 'normal_z'.  DMC5's NormalRoughnessMap is one: its shaders decode
-        # 2c-1 per channel and weight all three into the TBN, so B has to carry
-        # the real Z.  Games whose shaders rebuild Z themselves (RE4/RE9) keep
-        # the constant 1.0 from the base table.
-        nx = result[:, :, _CH['R']] * 2.0 - 1.0
-        ny = result[:, :, _CH['G']] * 2.0 - 1.0
-        nz = np.sqrt(np.maximum(0.0, 1.0 - nx * nx - ny * ny))
-        for ch in z_channels:
-            result[:, :, _CH[ch]] = nz * 0.5 + 0.5
 
     if octahedral and slot_type in NORMAL_OCTAHEDRAL_SLOT_TYPES:
         # These pack a third quantity (AO/cavity) into B, which a plain
@@ -834,16 +811,10 @@ def _compose_channels(slot_type, pbr_paths, pbr_channels, temp_dir, tex_name, pb
                   f"{len(colour_channels)} colour channel(s) at strength {strength:.2f}")
 
     abbrev   = BASE_TEXTURE_TYPE_ABBREV.get(slot_type, slot_type)
-    # Staged as TGA -- see core/tga_file.py for the whole story.  The hazard that
-    # once pushed this to PNG (a TGA whose alpha plane is uniformly zero comes
-    # back from texconv fully opaque, and a uniformly-zero alpha plane is exactly
-    # what a 0-neutral quantity looks like) is answered end to end in that file:
-    # the writer puts an ID in the TGA's image-ID field, texconv_native
-    # .is_staging_tga recognises it and passes -tgazeroalpha, so an alpha we wrote
-    # as 0 stays 0.  DMC5's BaseMetalMap.A is metallic and defaults to 0, which is
-    # the case that made this visible.
-    # DDS would skip texconv entirely, but write_slot_tex sends a .dds straight
-    # to dds_to_tex, so it would ship this uncompressed RGBA8 buffer.
+    # Staged as TGA rather than PNG: this file exists only to hand the buffer to
+    # texconv, and a zlib round trip is by far the most expensive thing that
+    # happened to it.  Same 8 bits per channel either way, so the compressor sees
+    # identical bytes -- see core/tga_file.py for why not DDS.
     out_name = f"{tex_name}_{abbrev}_composed.tga"
     out_path = os.path.join(temp_dir, out_name)
 
@@ -996,12 +967,7 @@ class MdfTexPBRInputs(bpy.types.PropertyGroup):
     cavity:       bpy.props.StringProperty(name="Cavity",               subtype='FILE_PATH')
     translucency: bpy.props.StringProperty(name="Translucency",         subtype='FILE_PATH')
     sss:          bpy.props.StringProperty(name="SSS",                 subtype='FILE_PATH')
-    # A slot channel that only gates an effect needs a mask, not a colour.  The
-    # two are separate inputs because one image cannot be both: feeding an
-    # emissive colour map into a mask channel reads a single channel of it,
-    # which silently kills a glow whose colour happens not to live there (a
-    # pure-blue emissive map has almost nothing in R).
-    emissive_mask: bpy.props.StringProperty(name="Emissive Mask",        subtype='FILE_PATH')
+    emissive_mask: bpy.props.StringProperty(name="Emissive Mask",       subtype='FILE_PATH')
     alpha_ch:        bpy.props.EnumProperty(name="", items=_CH_ENUM_ITEMS, default='R')
     roughness_ch:    bpy.props.EnumProperty(name="", items=_CH_ENUM_ITEMS, default='R')
     metallic_ch:     bpy.props.EnumProperty(name="", items=_CH_ENUM_ITEMS, default='R')
@@ -1324,11 +1290,17 @@ class MdfTexProcessBase(bpy.types.Operator):
     _abbrev_map       = {}
     _use_art_prefix   = True
     _path_fixed_prefix = ""   # Optional path segment prepended to texture_base_path
-    _platform_segment  = "STM"  # natives/<platform_segment>/ 引擎平台段 (RE4/RE9/MHWS=STM, DMC5=x64)
     # Which slots hold colour, for resolve_slot_dds_format.  Defaults to the
-    # names every game shares; a game with its own albedo slot overrides this
-    # with ``SRGB_SLOT_TYPES | {...}`` (see games/dmc5/mdf_tex_processor.py).
+    # names every game shares; a game whose albedo slot is called something else
+    # extends this with ``SRGB_SLOT_TYPES | {...}`` in its own subclass rather
+    # than adding the name to the shared set -- a slot name that exists in no
+    # other game would be a fact with no visible owner there.  (Getting it wrong
+    # is not cosmetic: a colour texture written without the sRGB tag renders
+    # washed out, see core/slot_resolver.resolve_slot_dds_format.)
     _srgb_slot_types  = SRGB_SLOT_TYPES
+    # natives/<platform>/ -- 'STM' everywhere except DMC5, which ships under
+    # natives/x64.  A game that does not declare one keeps the old behaviour.
+    _platform_segment  = "STM"
     _log_tag          = "MDF Tex"
 
     @classmethod

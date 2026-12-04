@@ -202,6 +202,9 @@ def _scan_source_textures(targets, vanilla_set, src_natives_root, tex_version,
     there. Runs before any mdf output is touched: a wrong directory or a
     still-.pak-packed mod would otherwise surface as N separate "not found"
     skips deep in the per-material loop instead of one clear signal up front.
+
+    *platform_segment* is the source game's ``natives/<platform>/`` directory
+    (STM everywhere except DMC5, which uses x64).
     """
     total = 0
     missing = []

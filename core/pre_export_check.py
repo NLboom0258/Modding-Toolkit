@@ -721,9 +721,9 @@ def resolve_disk_path(natives_root, mdf_path, tex_version, platform='STM'):
     small function so this module does not pull the port in.
 
     *platform* is the game's own ``natives/<platform>/`` segment: STM for every
-    RE game here except DMC5, which ships under ``natives/x64``.  Hardcoding STM
-    made every custom DMC5 texture look missing -- the paths were assembled under
-    a directory that game never reads.
+    RE game here except DMC5, which ships under ``natives/x64``.  Assuming STM
+    makes every custom DMC5 texture look missing -- the paths get assembled
+    under a directory that game never reads.
     """
     rel = (mdf_path or '').replace('\\', '/').lstrip('/')
     return os.path.join(natives_root, 'natives', platform, *rel.split('/')) + f'.{tex_version}'

@@ -152,6 +152,7 @@ class MHW_PT_SuiteSettings(bpy.types.PropertyGroup):
         description="For slots with no collection selected, copy in the built-in blank file instead of skipping",
         default=True,
     )
+
     # The show_* fold flags of the old single panel are gone: the panels are
     # native now and Blender keeps their open state.  Values left in older
     # .blend files are ignored.

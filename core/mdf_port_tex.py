@@ -39,9 +39,7 @@ def register_game_tex_config(game_code, **cfg):
     """cfg keys: abbrev_map, channel_maps, tex_version, use_art_prefix,
     path_fixed_prefix, null_tex_by_type, natives_root_key, vanilla_asset_rel,
     platform_segment (the game's ``natives/<platform>/`` segment -- 'STM'
-    everywhere except DMC5, which ships under ``natives/x64``),
-    srgb_slot_types (the slots that hold colour; omit to use the set every game
-    shares, see MdfTexProcessBase._srgb_slot_types)."""
+    everywhere except DMC5, which ships under ``natives/x64``; omit for STM)."""
     _GAME_TEX_CONFIG[game_code] = cfg
 
 
@@ -220,10 +218,6 @@ def unpack_channels(png_path, slot_type, channel_maps=None, octahedral=False):
             continue
         if src is None or isinstance(src, (int, float)):
             continue
-        if not isinstance(src, tuple):
-            # Derived channels (``'normal_z'``) carry nothing of their own: the
-            # plane they were rebuilt from already has its two channels from R/G.
-            continue
         pbr_type, ch_idx = src[0], src[1]
         invert = len(src) > 2 and src[2] is True
         data = pix[:, :, _CH[out_ch]].copy()
@@ -353,11 +347,10 @@ def resolve_source_disk_path(natives_root, mdf_path, tex_version, platform_segme
     mdf_material_convert_base.is_custom_tex_path's docstring) -- the inverse
     of make_disk_path, but from the stored string rather than its parts.
 
-    ``platform_segment`` is the game's ``natives/<platform>/`` directory.  It is
-    a parameter rather than a constant because DMC5 ships under ``natives/x64``:
-    reading a DMC5 mod as a porting *source* used to look under ``natives/STM``
-    and report every texture as missing (the callers pass the source game's
-    config, see mdf_port_ops).
+    ``platform_segment`` is the game's ``natives/<platform>/`` directory: 'STM'
+    for every RE game here except DMC5, which ships under ``natives/x64``.  Read
+    a DMC5 mod with the STM default and every custom texture reports as missing
+    (the callers pass the source game's config, see mdf_port_ops).
 
     Prefers the addon's own known tex_version for this game, but falls back
     to whatever version suffix is actually on disk when that exact file isn't
@@ -408,8 +401,7 @@ def write_ported_tex(source, dst_slot_type, dst_cfg, tex_name, dst_natives_root,
     image_to_dds, dds_to_tex = _import_tex_utils()
     write_slot_tex(
         png_path, disk_path, temp_dir,
-        dds_fmt=resolve_dds_format(
-            dst_slot_type, dst_cfg.get('srgb_slot_types', SRGB_SLOT_TYPES)),
+        dds_fmt=resolve_dds_format(dst_slot_type, SRGB_SLOT_TYPES),
         generate_mipmaps=True,
         image_to_dds=image_to_dds,
         dds_to_tex=lambda p, o: dds_to_tex(p, tex_version, o),

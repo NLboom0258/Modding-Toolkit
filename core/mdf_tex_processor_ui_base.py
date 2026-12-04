@@ -385,11 +385,11 @@ class MdfTexDialogBase(bpy.types.Operator):
                 fmt_sub.scale_x = 0.9
                 fmt_sub.prop(slot, "format_override", text="")
                 if slot.format_override == FORMAT_AUTO and srgb_types is not None:
-                    # 只显示关键的一位（SRGB / LINEAR）：完整格式名在这个宽度里
-                    # 太占地方，而"是不是色彩"正是这个控件要回答的问题。
-                    resolved = resolve_slot_dds_format(
-                        slot.texture_type, FORMAT_AUTO, srgb_types)
-                    fmt_sub.label(text="SRGB" if resolved.endswith("_SRGB") else "LINEAR")
+                    # Spell out what AUTO resolved to.  A wrong sRGB tag renders
+                    # the texture washed out and stays invisible until it is in
+                    # the game, so leaving this a black box defeats its purpose.
+                    fmt_sub.label(text=resolve_slot_dds_format(
+                        slot.texture_type, FORMAT_AUTO, srgb_types))
             pick_op = right.operator(f"{pfx}.{self._op_stem}_pick_direct", text="",
                                      icon='FILEBROWSER')
             pick_op.mat_index  = mi
@@ -413,14 +413,6 @@ class MdfTexDialogBase(bpy.types.Operator):
             split = row.split(factor=0.12, align=True)
             split.label(text=" ".join(chans) if len(chans) < 3 else "".join(chans))
             inner = split.split(factor=0.36, align=True)
-            if src == 'normal_z':
-                # Derived, not read from the source image: the game wants a real
-                # Z here (DMC5) and computes nothing itself, so the dialog has to
-                # say so -- otherwise B sitting at 255 looks like a mistake.
-                inner.label(text=T("core.mdf_tex_processor_ui_base.normal_z"))
-                inner.label(text=T("core.mdf_tex_processor_ui_base.normal_z_rebuilt"),
-                            icon='FORWARD')
-                continue
             if not isinstance(src, tuple):
                 inner.label(text="—")
                 inner.label(text=T("core.mdf_tex_processor_ui_base.fixed").format(

@@ -273,7 +273,7 @@ STRINGS = {
     "dmc5.mdf_bulk.done": {"EN": "Generated {count} MDF material(s)",
                            "ZH": "已生成 {count} 个 MDF 材质"},
 
-    # ── ui/name_cleanup.py — 非 ASCII 骨骼/顶点组名清理 ─────────────────────
+    # ── ui/name_cleanup.py — 非 ASCII 骨骼/顶点组名清理 ─────────────────
     "ui.main_panel.name_cleanup_header": {"EN": "Non-ASCII Name Cleanup", "ZH": "非ASCII命名清理"},
     "ui.name_cleanup.no_armature": {"EN": "Select an armature to scan",
                                     "ZH": "请选中一个骨架以扫描"},
@@ -339,7 +339,7 @@ STRINGS = {
     "ui.main_panel.btn_gen_fakebone":             {"EN": "Generate Fake Bones", "ZH": "生成假骨骼"},
     "ui.main_panel.btn_sync_child_orientation":   {"EN": "Sync Child Orientation & Roll", "ZH": "同步子级朝向及扭转"},
 
-    # ── MHW_OT_RenameMeshREFormat ────────────────────────────────────────────
+    # ── MHW_OT_RenameMeshREFormat ────────────────────────────────────
     "ui.main_panel.btn_rename_mesh_re_format":    {"EN": "Rename Meshes (RE Format)", "ZH": "重命名网格(RE 格式)"},
     "ui.main_panel.mesh_rename_need_selection":  {"EN": "Select at least one mesh object", "ZH": "请至少选中一个网格物体"},
     "ui.main_panel.mesh_rename_multi_collection": {
