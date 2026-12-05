@@ -58,7 +58,7 @@ from . import pre_export_physics as pphys
 from . import weight_table
 from .mdf_material_convert_base import _load_vanilla_art_paths
 from .mdf_port_tex import get_game_tex_config
-from .tex_file import read_tex_size
+from .tex_file import read_tex_info
 from .mdf_port_ops import mdf_material_collections, _draw_mod_root_row
 from .mesh_port_ops import mesh_collections
 
@@ -87,7 +87,8 @@ _NONE = "NONE"
 #: Group order inside each category, most actionable first.  Errors still
 #: always precede notes (pre_export_report.build_report).
 _SUB_ORDER = (
-    'tex_root_wrong', 'tex_missing', 'tex_wrong_version', 'tex_not_pow2', 'tex_unreadable', 'tex_empty',
+    'tex_root_wrong', 'tex_missing', 'tex_wrong_version', 'tex_not_pow2', 'tex_too_small',
+    'tex_rgba8', 'tex_mips', 'tex_unreadable', 'tex_empty',
     'mat_pair', 'mat_pair_weak', 'mesh_unmatched', 'mat_unused_fixable', 'mat_unused', 'mat_duplicate',
     'mat_outdated', 'name_illegal', 'mesh_multi_color', 'mat_snapshot_stale',
     'mesh_structure', 'bone_non_ascii', 'vgroup_no_bone', 'unweighted',
@@ -95,6 +96,7 @@ _SUB_ORDER = (
     'phys_structure', 'phys_parent', 'phys_bone_retarget', 'phys_bone_missing', 'phys_bone_path',
     'phys_collider_bone', 'phys_no_weight', 'phys_duplicate', 'phys_crossing',
     'phys_clsp_unbound', 'phys_link_dangling', 'phys_single_node',
+    'phys_value', 'phys_convention',
 )
 
 #: Category and group codes -> their i18n keys.  Spelled out rather than built
@@ -113,6 +115,9 @@ _SUB_KEYS = {
     'tex_missing':      _K + "sub_tex_missing",
     'tex_wrong_version': _K + "sub_tex_wrong_version",
     'tex_not_pow2':     _K + "sub_tex_not_pow2",
+    'tex_too_small':    _K + "sub_tex_too_small",
+    'tex_rgba8':        _K + "sub_tex_rgba8",
+    'tex_mips':         _K + "sub_tex_mips",
     'tex_unreadable':   _K + "sub_tex_unreadable",
     'tex_empty':        _K + "sub_tex_empty",
     'mat_pair':         _K + "sub_mat_pair",
@@ -143,6 +148,8 @@ _SUB_KEYS = {
     'phys_clsp_unbound': _K + "sub_phys_clsp_unbound",
     'phys_link_dangling': _K + "sub_phys_link_dangling",
     'phys_single_node': _K + "sub_phys_single_node",
+    'phys_value':       _K + "sub_phys_value",
+    'phys_convention':  _K + "sub_phys_convention",
     **{'af_' + i: label for i, label in export_autofix.LABEL_KEYS.items()},
 }
 
@@ -310,7 +317,8 @@ def texture_problems(bindings, cfg, natives_root):
         return os.path.isfile(disk(path))
 
     res = {'found': {}, 'missing': {}, 'wrong_version': {}, 'header': {},
-           'not_pow2': {}, 'unreadable': {}, 'empty': [], 'size': {}, 'kind': {},
+           'not_pow2': {}, 'too_small': {}, 'rgba8': {}, 'mips': {},
+           'unreadable': {}, 'empty': [], 'size': {}, 'kind': {}, 'info': {},
            'other': {}, 'disk': {}}
     for part, obj in bindings:
         md = obj.re_mdf_material
@@ -341,14 +349,16 @@ def texture_problems(bindings, cfg, natives_root):
             res['header'][path] = users
             res['other'][path] = (hv, d)
             continue
-        size = read_tex_size(d)
-        verdict = pc.classify_tex_size(size)
-        if verdict == pc.TEXF_NOT_POW2:
-            res['not_pow2'][path] = users
-            res['size'][path] = size
-        elif verdict == pc.TEXF_UNREADABLE:
+        info = read_tex_info(d)
+        verdicts = pc.classify_tex_info(info)
+        if pc.TEXF_UNREADABLE in verdicts:
             res['unreadable'][path] = users
             res['kind'][path] = tex_repair.sniff(d)
+            continue
+        res['info'][path] = info
+        res['size'][path] = info[:2]
+        for verdict in verdicts:
+            res[verdict][path] = users
     return res
 
 
@@ -394,6 +404,15 @@ def _texture_findings(bindings, cfg, natives_root):
     for path, users in r['not_pow2'].items():
         w, h = r['size'][path]
         emit('tex_not_pow2', f"{w}×{h}  {path}", path, users)
+    for path, users in r['too_small'].items():
+        w, h = r['size'][path]
+        emit('tex_too_small', f"{w}×{h}  {path}", path, users)
+    for path, users in r['rgba8'].items():
+        emit('tex_rgba8', path, path, users)
+    for path, users in r['mips'].items():
+        w, h, mips, _fmt = r['info'][path]
+        emit('tex_mips', T(_K + "item_tex_mips").format(
+            path=path, have=mips, want=pc.vanilla_mip_count(w, h)), path, users)
     for path, users in r['unreadable'].items():
         kind = r['kind'].get(path)
         if kind == 'TEX':       # a .tex header, but the size could not be read
@@ -910,7 +929,7 @@ def _skipped_notes(game_code, natives_root, any_without_mesh):
 
 #: Auto-fix items whose problem is a real error when left unfixed; the rest
 #: (triangulation, weight tidying, vertex colour fill) are notes.
-_AUTOFIX_SEVERE = {'MIRROR', 'TEX_EMPTY', 'PHYS_TARGET'}
+_AUTOFIX_SEVERE = {'MIRROR', 'TEX_EMPTY', 'PHYS_TARGET', 'PHYS_EXE'}
 
 
 def _autofix_severe(item_id, fx_plan):
@@ -928,6 +947,7 @@ _AUTOFIX_UNITS = {
     'TEX_EMPTY':   "core.export_autofix.n_slots",
     'MAT_NAMES':   "core.export_autofix.n_names",
     'PHYS_TARGET': "core.export_autofix.n_constraints",
+    'PHYS_EXE':    "core.export_autofix.n_groups",
 }
 
 
@@ -949,6 +969,8 @@ def _apply_autofix_plan(findings, fx_plan, enabled):
             continue
         if (f['sub'] == 'phys_structure' and f['key'][2:] == ('constraint_no_target',)
                 and f['key'][1] in fx_plan.target_fixable):
+            continue
+        if f['key'][:1] == ('val',) and f['key'][2:] == ('exe_order',)                 and f['key'][1] in fx_plan.exe_fixable:
             continue
         kept.append(f)
 
@@ -1020,7 +1042,7 @@ def _run_checks_multi(context, game_code, pairs, natives_root, autofix_pairs=Non
     findings += _check_bone_names(armatures, part_of_arm)
     if physics:
         findings += pphys.check(physics.get('parts'), export_armatures(pairs, autofix_pairs, physics),
-                                physics.get('runtime_bones', ()))
+                                physics.get('runtime_bones', ()), game=game_code)
 
     cfg = _tex_config(game_code)
     if cfg is not None and natives_root:
@@ -1465,6 +1487,9 @@ _ACTIONS = {
     'bone_non_ascii':     ("modder.pec_ascii_bones",        "btn_ascii_bones",    'BONE_DATA'),
     'tex_wrong_version':  ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
     'tex_not_pow2':       ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
+    'tex_too_small':      ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
+    'tex_rgba8':          ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
+    'tex_mips':           ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
     'tex_unreadable':     ("modder.pec_fix_textures",       "btn_fix_textures",   'TEXTURE'),
     'unweighted':         ("modder.pec_select_unweighted",  "btn_select_unweighted", 'RESTRICT_SELECT_OFF'),
     'phys_parent':        ("modder.pec_phys_reparent",      "btn_phys_reparent",  'CON_CHILDOF'),

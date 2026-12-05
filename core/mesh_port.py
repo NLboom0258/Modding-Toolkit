@@ -347,6 +347,8 @@ class PortPlan:
                    nothing needs renormalising.  A one-entry factor-1 transfer is
                    emitted as a plain rename instead, so equal-length chains keep
                    behaving exactly as before.  See ``core/twist_chain.py``.
+    drops        : [src] -- bone and weights removed.  Only from an explicit DROP in a
+                   ``core.port_mapping`` mapping; the port never drops on its own.
     clashes      : [(src, into)] -- a pass-through bone whose name is also produced by
                    a rename, so it is merged into the bone taking that name.  These
                    are in *merges* too; the separate list exists to report them,
@@ -361,14 +363,14 @@ class PortPlan:
                        RE4         0.000    0.333    0.666   0.494   0.739
                        RE9         0.000    0.342    0.683   0.501   0.745
 
-                   Same names, same order, same parents.  What differs is which
-                   member each *preset* assigns to the ``spine_01`` / ``neck``
-                   standard slot -- mhws.json says ``Spine_0`` and ``Neck_0``,
-                   re4.json says ``Spine_1`` and ``Neck_1``.  The preset table is the
-                   authority here by decision, so the port shifts the chain by one
-                   and the source's own top neck bone is left without a slot.
-                   Merging it into its neighbour keeps its weights and keeps the
-                   target's joint count right; keeping it would leave two bones
+                   Same names, same order, same parents.  The presets assign
+                   different members to the ``spine_01`` / ``neck`` standard slots
+                   (mhws.json ``Spine_0`` / ``Neck_0``, re4.json ``Spine_1`` /
+                   ``Neck_1``), which used to shift the chain by one and produce a
+                   clash here.  ``bone_mapper._apply_shared_native_identity`` now
+                   keeps a name both native rigs have as itself, so the trunk no
+                   longer clashes; the merge stays for any other case where a kept
+                   name is also produced.  Keeping both would leave two bones
                    fighting for one name, which Blender resolves by appending
                    ``.001`` and the game resolves by hashing a name no rig has.
     """
@@ -385,6 +387,7 @@ class PortPlan:
         self.clashes = []
         self.splits = []
         self.splits_unbacked = []
+        self.drops = []
 
     @property
     def ok(self):
@@ -430,7 +433,8 @@ def _pick_primary(dst_name, src_names, src_main_names):
 
 def build_port_plan(src_bones, cross_map, dst_game=None, src_main_names=(),
                     dst_bones=None, extra_rules=None, src_parents=None,
-                    src_native_bones=None, twist_transfer=None):
+                    src_native_bones=None, twist_transfer=None, merge_into=None,
+                    drop_bones=()):
     """Plan the rig half of a cross-game mesh port.
 
     *src_bones*      : the source rig's bone names.
@@ -455,6 +459,13 @@ def build_port_plan(src_bones, cross_map, dst_game=None, src_main_names=(),
                        falls through to the unmapped-native-bone path and is merged
                        into the segment bone, which flattens the whole roll gradient
                        onto one joint.
+    *merge_into*     : ``{src: source bone}`` -- explicit merges decided by
+                       ``core.port_mapping`` (``PortMapping.merges()``).  They replace
+                       the *src_native_bones* rule: pass one or the other.  A
+                       destination that does not survive as a mapped bone (a twist
+                       bone being split) hands on to its nearest mapped ancestor, the
+                       way the native rule walks.
+    *drop_bones*     : source bones to remove with their weights (explicit DROP rows).
     """
     plan = PortPlan(getattr(cross_map, "src_game", None),
                     dst_game or getattr(cross_map, "dst_game", None))
@@ -471,8 +482,12 @@ def build_port_plan(src_bones, cross_map, dst_game=None, src_main_names=(),
 
     # 1. group by destination, so many-to-one shows up before anything is decided
     twist_transfer = dict(twist_transfer or {})
+    drop_bones = set(drop_bones or ())
     by_dst = {}
     for name in src_bones:
+        if name in drop_bones:
+            plan.drops.append(name)
+            continue
         if root_rename and name == src_root:
             plan.renames.append((name, dst_root))
             continue
@@ -498,7 +513,20 @@ def build_port_plan(src_bones, cross_map, dst_game=None, src_main_names=(),
     # Unmapped bones that belong to the source game's *skeleton* are furniture, not
     # model data: merge them into the nearest mapped ancestor.  Done before the
     # per-destination pass so they join the normal merge machinery.
-    if src_parents and src_native_bones:
+    if merge_into:
+        mapped = set(by_dst_sources(by_dst))
+        parents = src_parents or {}
+        for name in list(plan.passthrough):
+            into = merge_into.get(name)
+            if into is None:
+                continue
+            while into is not None and into not in mapped:
+                into = parents.get(into)
+            if into is None:
+                continue
+            plan.passthrough.remove(name)
+            plan.merges.append((name, into))
+    elif src_parents and src_native_bones:
         mapped = set(by_dst_sources(by_dst))
         for name in list(plan.passthrough):
             if name not in src_native_bones:

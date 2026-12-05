@@ -379,6 +379,9 @@ STRINGS = {
         "ZH": "REE转Tpose完成 ({game}): {bones} 根骨骼, {meshes} 个网格"},
     "core.pose_ops.recorded_transform": {
         "EN": "Recorded transforms for {n} bone(s) -> {filename}", "ZH": "已录制 {n} 根骨骼的变换 -> {filename}"},
+    "core.pose_ops.level_no_inverse": {
+        "EN": "This preset levels the arms by measuring the model; it has no reverse. Use Undo instead",
+        "ZH": "这个预设按模型实测把手臂转平，没有逆向；要恢复请撤销"},
     "core.pose_ops.transform_done": {
         "EN": "Transform complete ({direction}): {bones} bone(s), {meshes} mesh(es)",
         "ZH": "变换完成 ({direction}): {bones} 根骨骼, {meshes} 个网格"},
@@ -604,7 +607,7 @@ STRINGS = {
     "core.mdf_generator_ui_base.tag_path_only": {"EN": "Material only", "ZH": "仅材质"},
     "core.mdf_generator_ui_base.options": {"EN": "Export options", "ZH": "导出选项"},
     "core.mdf_generator_ui_base.opt_defaults": {"EN": "defaults", "ZH": "默认"},
-    "core.mdf_generator_ui_base.opt_octahedral": {"EN": "Octahedral", "ZH": "八面体法线"},
+    "core.mdf_generator_ui_base.opt_octahedral": {"EN": "Plain normals", "ZH": "法线不编码"},
     "core.mdf_generator_ui_base.opt_no_mip": {"EN": "No mipmaps", "ZH": "不生成 mip"},
     "core.mdf_generator_ui_base.opt_toon": {"EN": "Toon for all", "ZH": "全部三渲二"},
     "core.mdf_generator_ui_base.mip_quality": {"EN": "Mipmaps", "ZH": "Mip 生成方式"},
@@ -939,7 +942,7 @@ STRINGS = {
         "ZH": "BC7_Linear + 生成 mipmap。法线图、Alpha、RMT、CMM、XM、FM 等所有遮罩",
     },
     # Shown instead of preset_noncolor for any target whose normal-roughness
-    # slots use the hemi-octahedral G/A packing (MHWS/MHRS/RE4/RE9, and DDS
+    # slots use the hemi-octahedral G/A packing (MHWS/RE4/RE9, and DDS
     # since the encoding depends on the shader, not the .tex container) --
     # "Normal Map" alone would be ambiguous once NRRO/NRRC exists as a
     # separate choice right next to it.
@@ -1302,8 +1305,8 @@ STRINGS = {
     "core.tex_convert_base.output_size_unknown": {"EN": "Output size: pick a source image to see it",
                                                    "ZH": "输出尺寸：选择来源图片后显示"},
     "core.tex_convert_base.npot_warning": {
-        "EN": "Not a power of two — this can crash the game!",
-        "ZH": "尺寸不为 2 的 n 次幂，可能会导致游戏崩溃！"},
+        "EN": "Not a power of two, or under 8 px — this can crash the game!",
+        "ZH": "尺寸不为 2 的 n 次幂或小于 8，可能会导致游戏崩溃！"},
     "core.tex_convert_base.resize_name": {"EN": "Resize Output", "ZH": "调整输出尺寸"},
     "core.tex_convert_base.width_name":  {"EN": "Width",  "ZH": "宽"},
     "core.tex_convert_base.height_name": {"EN": "Height", "ZH": "高"},
@@ -1447,6 +1450,27 @@ STRINGS = {
     "core.chain_convert_ops.export_with": {
         "EN": "Export with {op}, version {version}",
         "ZH": "请用 {op} 导出，版本 {version}"},
+    "core.chain_convert_ops.only_weighted_groups": {
+        "EN": "Only Groups Weighted on the Target Mesh", "ZH": "只保留在目标网格上有权重的组"},
+    "core.chain_convert_ops.prune_skipped_all": {
+        "EN": "None of the {n} group(s) has weight on \"{mesh}\", so none was removed: is it the right mesh?",
+        "ZH": "{n} 个组在「{mesh}」上都没有权重，因此一个都没删：目标网格是否选对？"},
+    "core.chain_convert_ops.groups_pruned": {
+        "EN": "Removed {n} group(s) with no weight on the target mesh ({left} left)",
+        "ZH": "移除了 {n} 个在目标网格上没有权重的组（剩 {left} 个）"},
+    "core.chain_convert_ops.own_filters": {
+        "EN": "Collision filters set the {game} way: {colliders} collider(s), "
+              "{groups} group(s), {nodes} node(s)",
+        "ZH": "已按 {game} 的方式设置碰撞过滤位：{colliders} 个碰撞体、{groups} 个组、{nodes} 个节点"},
+    "core.chain_convert_ops.own_no_mask": {
+        "EN": "{n} group(s) have CLSP Flags A 0 or -1 and will not collide in {game}: {names}",
+        "ZH": "{n} 个组的 CLSP Flags A 为 0 或 -1，在 {game} 中不会碰撞：{names}"},
+    "core.chain_convert_ops.header_failed": {
+        "EN": "Could not set chain header field(s): {names}",
+        "ZH": "无法设置 chain Header 字段：{names}"},
+    "core.ctc_port_ops.collider_bit_overflow": {
+        "EN": "{n} collider(s) past the 31 clsp slot bits got no bit and collide with nothing",
+        "ZH": "{n} 个碰撞体超出 31 个 clsp 槽位，没有分到位，不参与碰撞"},
     "core.chain_convert_ops.header_set": {
         "EN": "Set {n} chain2 header field(s) to {game}'s values",
         "ZH": "已把 {n} 个 chain2 Header 字段改成 {game} 的取值"},
@@ -2055,6 +2079,13 @@ STRINGS = {
               "armature that has that bone; RE Chain Editor refuses to export them otherwise",
         "ZH": "给写了骨骼、却没设目标骨架的 chain / clsp 骨骼约束补上含这根骨的骨架；"
               "否则 RE Chain Editor 拒绝导出"},
+    "core.export_autofix.item_phys_exe": {
+        "EN": "chain2 Last Exe Order", "ZH": "chain2 Last Exe Order 补齐"},
+    "core.export_autofix.tip_phys_exe": {
+        "EN": "Raise a chain2 header's Last Exe Order to the highest group Exe Order; "
+              "a group above it never moves in game",
+        "ZH": "把 chain2 Header 的 Last Exe Order 提到各组 Exe Order 的最大值；"
+              "Exe Order 比它大的组在游戏里不动"},
     "core.export_autofix.item_legacy": {"EN": "Compat: Legacy Cleanup", "ZH": "兼容：旧版清理"},
     "core.export_autofix.tip_legacy": {
         "EN": "Make Weight Cleanup run RE Mesh Editor's own four cleanup operators instead, "
@@ -2068,6 +2099,7 @@ STRINGS = {
     "core.export_autofix.n_slots": {"EN": "{n} slot(s)", "ZH": "{n} 个槽位"},
     "core.export_autofix.n_names": {"EN": "{n} name(s)", "ZH": "{n} 处名字"},
     "core.export_autofix.n_constraints": {"EN": "{n} constraint(s)", "ZH": "{n} 个约束"},
+    "core.export_autofix.n_groups": {"EN": "{n} group(s)", "ZH": "{n} 个组"},
 
     # ══════════════════════════════════════════════════════════════════════
     # core/pre_export_physics.py -- the report's physics lines
@@ -2110,6 +2142,42 @@ STRINGS = {
         "EN": "{ftype} · {n} chains point at bones that are not on the armature: {names}, ... "
               "(is the right mesh bound?)",
         "ZH": "{ftype} · 共 {n} 条链的骨骼不在骨架里：{names} 等（是不是绑错了 mesh？）"},
+    "core.pre_export_physics.item_many_values": {
+        "EN": "{ftype} · {n} objects: {names}, ...",
+        "ZH": "{ftype} · 共 {n} 个对象：{names} 等"},
+    "core.pre_export_physics.val_header": {
+        "EN": "Header \"{obj}\" — differs from the recommended values: {fields}",
+        "ZH": "Header「{obj}」— 与推荐值不同：{fields}"},
+    "core.pre_export_physics.val_spring_limit": {
+        "EN": "Settings \"{obj}\" — Spring Limit Rate {v}, must be 0",
+        "ZH": "Settings「{obj}」— Spring Limit Rate 为 {v}，须为 0"},
+    "core.pre_export_physics.val_spring_calc": {
+        "EN": "Settings \"{obj}\" — Spring Calculation Type {v} turns the spring off in chain2",
+        "ZH": "Settings「{obj}」— Spring Calculation Type 为 {v}，chain2 中弹簧不生效"},
+    "core.pre_export_physics.val_guess_leftover": {
+        "EN": "Settings \"{obj}\" — left over from GUESS mode: {fields}; clear unless set on purpose",
+        "ZH": "Settings「{obj}」— GUESS 模式遗留：{fields}；不是有意设定就清零"},
+    "core.pre_export_physics.val_exe_order": {
+        "EN": "Group \"{obj}\" — Exe Order {v} is above the header's Last Exe Order {last}; never computed",
+        "ZH": "Group「{obj}」— Exe Order {v} 大于 Header 的 Last Exe Order {last}，不会参与计算"},
+    "core.pre_export_physics.val_clsp_b": {
+        "EN": "Group \"{obj}\" — CLSP Flags B {v}, must be 0",
+        "ZH": "Group「{obj}」— CLSP Flags B 为 {v}，须为 0"},
+    "core.pre_export_physics.val_clsp_a_all": {
+        "EN": "Group \"{obj}\" — CLSP Flags A -1 hits every collider; loose cloth jitters. Pick colliders per part",
+        "ZH": "Group「{obj}」— CLSP Flags A 为 -1，与所有碰撞体碰撞，松散布料会抖动；按部位选择碰撞体"},
+    "core.pre_export_physics.val_one_click_nodes": {
+        "EN": "Group \"{obj}\" — every node is still the one-click Sphere r 0.03",
+        "ZH": "Group「{obj}」— 全部节点仍是一键创建的 Sphere、半径 0.03"},
+    "core.pre_export_physics.val_root_node": {
+        "EN": "Group \"{obj}\" — root node is not None with radius 0.001 (r {r})",
+        "ZH": "Group「{obj}」— 根节点不是 None、半径 0.001（半径 {r}）"},
+    "core.pre_export_physics.val_none_radius": {
+        "EN": "Group \"{obj}\" — None nodes with a radius other than 0.001",
+        "ZH": "Group「{obj}」— 有形状为 None 但半径不是 0.001 的节点"},
+    "core.pre_export_physics.val_last_capsule": {
+        "EN": "Group \"{obj}\" — last node is a Capsule, which does not collide; use a Sphere",
+        "ZH": "Group「{obj}」— 末节为 Capsule，不参与碰撞；改为 Sphere"},
     "core.pre_export_physics.item_many_colliders": {
         "EN": "{ftype} · {n} colliders point at bones that do not exist: {names}, ...",
         "ZH": "{ftype} · 共 {n} 个碰撞体的骨骼找不到：{names} 等"},
@@ -2187,10 +2255,10 @@ STRINGS = {
         "ZH": "这些材质带有 mmtrs 索引数据，重排属性不会同步更新它：{names}"},
     "core.pre_export_fix_ops.fix_textures_desc": {
         "EN": "Rewrite the texture files that are built wrong, in place: another game's version "
-              "(container only, pixels untouched), sides that are not powers of two, and DDS or image "
-              "files renamed to .tex",
-        "ZH": "原地重写做错了的贴图文件：别的游戏的版本（只换容器，像素不动）、边长不是 2 的幂、"
-              "改了后缀的 DDS 或图片"},
+              "(container only, pixels untouched), sides that are not powers of two or under 8 px, "
+              "R8G8B8A8, mips past 8 px, and DDS or image files renamed to .tex",
+        "ZH": "原地重写做错了的贴图文件：别的游戏的版本（只换容器，像素不动）、边长不是 2 的幂或小于 8、"
+              "R8G8B8A8、mip 超过 8 像素一级、改了后缀的 DDS 或图片"},
     "core.pre_export_fix_ops.fix_textures_no_root": {
         "EN": "Set the Mod Root first", "ZH": "请先设置 Mod 根目录"},
     "core.pre_export_fix_ops.fix_textures_done": {"EN": "Fixed {n} texture(s)", "ZH": "已修复 {n} 张贴图"},
@@ -2397,6 +2465,10 @@ STRINGS = {
         "EN": "Link to Nowhere", "ZH": "chainlink 端点悬空"},
     "core.pre_export_check_ops.sub_phys_single_node": {
         "EN": "Single-node Chains", "ZH": "单节点链"},
+    "core.pre_export_check_ops.sub_phys_value": {
+        "EN": "Values That Switch Physics Off", "ZH": "会让物理失效的数值"},
+    "core.pre_export_check_ops.sub_phys_convention": {
+        "EN": "Differs from the Usual Setup", "ZH": "与常规设定不同"},
     "core.pre_export_check_ops.sub_tex_root_wrong": {
         "EN": "None Found At All", "ZH": "一张都找不到"},
     "core.pre_export_check_ops.sub_tex_missing": {"EN": "Not Found", "ZH": "找不到"},
@@ -2404,6 +2476,12 @@ STRINGS = {
         "EN": "Built for Another Game", "ZH": "版本不对"},
     "core.pre_export_check_ops.sub_tex_not_pow2": {
         "EN": "Size Not a Power of Two", "ZH": "边长不是 2 的幂"},
+    "core.pre_export_check_ops.sub_tex_too_small": {
+        "EN": "Side Under 8 px", "ZH": "边长小于 8"},
+    "core.pre_export_check_ops.sub_tex_rgba8": {
+        "EN": "R8G8B8A8 Format", "ZH": "R8G8B8A8 格式"},
+    "core.pre_export_check_ops.sub_tex_mips": {
+        "EN": "Too Many Mips", "ZH": "mip 级数过多"},
     "core.pre_export_check_ops.sub_tex_unreadable": {
         "EN": "Not a Valid .tex", "ZH": "不是有效的 .tex"},
     "core.pre_export_check_ops.sub_tex_empty": {"EN": "Empty Path", "ZH": "空路径"},
@@ -2458,6 +2536,9 @@ STRINGS = {
         "ZH": "{path} — 认不出是什么格式"},
     "core.pre_export_check_ops.item_tex_corrupt": {
         "EN": "{path} — the .tex file is damaged", "ZH": "{path} — .tex 文件已损坏"},
+    "core.pre_export_check_ops.item_tex_mips": {
+        "EN": "{path} — {have} mips, vanilla stops at {want}",
+        "ZH": "{path} — {have} 级 mip，原版到 {want} 级为止"},
     "core.pre_export_check_ops.item_pair": {
         "EN": "Mesh wants \"{mesh}\", the mdf has \"{mdf}\"",
         "ZH": "网格要「{mesh}」，mdf 里是「{mdf}」"},

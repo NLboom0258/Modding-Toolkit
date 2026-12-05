@@ -35,11 +35,12 @@ from . import bone_utils, pose_bake, ref_model
 from .bone_correction import (DEFAULT_TOLERANCE_DEG, derive_bone_correction,
                               expand_corrections, invert_correction_table,
                               same_convention_set)
-from .bone_mapper import BoneMapManager, auto_detect_preset, build_cross_game_map
+from .bone_mapper import BoneMapManager, auto_detect_preset, build_port_mapping
+from . import port_mapping
 from . import twist_chain
 from .i18n import T
 from . import poll_msg
-from .mesh_port import PLUMBING_BONES, build_port_plan, origin_shift
+from .mesh_port import PLUMBING_BONES, build_port_plan, insert_rules_for, origin_shift
 from .ref_skeleton import get_reference_skeleton_items, import_reference_armature
 from . import weight_utils
 from .weight_utils import merge_weights_and_delete_bones
@@ -117,11 +118,103 @@ def _preset_by_game():
     return out
 
 
+# ── bone mapping inputs (core.port_mapping) ──────────────────────────────────────
+
+def _rig_bones(arm_obj, dz=0.0):
+    """``port_mapping.Bone`` list for an armature: world heads, plus *dz* in Z for a rig
+    the origin shift has not moved yet (the preflight sees the rig before the run
+    shifts it)."""
+    mw = arm_obj.matrix_world
+    out = []
+    for b in arm_obj.data.bones:
+        h = mw @ b.head_local
+        out.append(port_mapping.Bone(b.name, b.parent.name if b.parent else "",
+                                     (h.x, h.y, h.z + dz)))
+    return out
+
+
+def _reference_sidecar(game_code, ref_name):
+    """The reference skeleton's bone table (``<stem>.bones.json`` beside the .fbx), as a
+    ``port_mapping.Bone`` list, or None.  It lets the dialog compute the mapping the
+    run will use without importing the reference into the user's scene."""
+    import json
+    import os
+    from .ref_skeleton import get_reference_skeleton_dir
+    if not ref_name or ref_name == "NONE":
+        return None
+    path = os.path.join(get_reference_skeleton_dir(_REF_DIRS.get(game_code, "")),
+                        os.path.splitext(ref_name)[0] + ".bones.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return [port_mapping.Bone(n, p, tuple(h)) for n, p, h in data["bones"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+#: ``{cache key: (counts, rows, per_mesh)}`` -- reading every vertex of a large model
+#: on each redraw of the dialog is noticeable, and the dialog redraws on every click.
+_WEIGHT_CACHE = {}
+
+
+def _weight_data(arm_obj):
+    """``(counts, rows, per_mesh)`` for the meshes bound to *arm_obj*.
+
+    counts   ``{group: vertices with weight > 0}``
+    rows     one ``{group: weight}`` per vertex, all meshes together
+    per_mesh ``{mesh object name: set of weighted groups}``
+    """
+    meshes = [o for o in pose_bake.attached_meshes(arm_obj) if o.type == 'MESH']
+    key = (arm_obj.name, tuple(sorted((o.name, o.data.name, len(o.data.vertices),
+                                       len(o.vertex_groups)) for o in meshes)))
+    hit = _WEIGHT_CACHE.get(key)
+    if hit is not None:
+        return hit
+    counts, rows, per_mesh = {}, [], {}
+    for obj in meshes:
+        names = {g.index: g.name for g in obj.vertex_groups}
+        used = per_mesh.setdefault(obj.name, set())
+        for v in obj.data.vertices:
+            row = {}
+            for g in v.groups:
+                name = names.get(g.group)
+                if name is not None and g.weight > 0:
+                    row[name] = g.weight
+                    counts[name] = counts.get(name, 0) + 1
+            used.update(row)
+            rows.append(row)
+    _WEIGHT_CACHE.clear()           # one model at a time; keep memory flat
+    _WEIGHT_CACHE[key] = (counts, rows, per_mesh)
+    return _WEIGHT_CACHE[key]
+
+
+def _target_profile(game_code):
+    """The target's ``GameProfile`` (games/<g>/profile.py), imported on first use."""
+    from . import game_profile
+    try:
+        return game_profile.get(game_code)
+    except KeyError:
+        pass
+    importlib.import_module(f"..games.{game_code.lower()}.profile", __package__)
+    return game_profile.get(game_code)
+
+
+#: Lossy steps a run found that its dialog had not listed, by (armature, target,
+#: reference): shown the next time the dialog opens, so the second attempt is an
+#: informed one rather than the same refusal.
+_UNLISTED = {}
+
+
 def _preset_main_names(fname):
     mgr = BoneMapManager()
     if not mgr.load_preset(fname):
         return set()
     return {n for entry in mgr.mapping_data.values() for n in entry.get("main", ())}
+
+
+def _preset_all_names(mgr):
+    return {n for entry in (mgr.mapping_data or {}).values()
+            for key in ("main", "aux") for n in entry.get(key, ())}
 
 
 def duplicate_mesh_collection(col, arm_obj, suffix):
@@ -603,7 +696,7 @@ def apply_corrections(arm_obj, correction_set):
     return changed
 
 
-def _sync_topology(arm_obj, plan, ref_arm):
+def _sync_topology(arm_obj, plan, ref_arm, native_names=()):
     """Give the bones the port produced the parent the target game's rig gives them.
 
     Renaming a bone carries its weights but not its place in the hierarchy, and the
@@ -613,9 +706,12 @@ def _sync_topology(arm_obj, plan, ref_arm):
     with the wrong parent accumulates the wrong rotation even though its name hash
     resolves.
 
-    Deliberately narrow: only bones this port itself produced (renamed or inserted)
-    are touched, and only when the reference gives them a parent that exists here.
-    The model's own hair and cloth bones are in neither set, so nothing the user
+    Covers the bones this port produced (renamed or inserted) and every bone that
+    keeps a name the target game's native rig also has (*native_names*).  The
+    second set is what the shared-native identity keeps as is, and the two rigs do
+    not always hang it the same way: MHWilds puts ``L_Shin`` under ``L_Knee``, RE4
+    under ``L_Thigh``.  Only when the reference gives a parent that exists here;
+    the model's own hair and cloth bones are in neither set, so nothing the user
     built gets re-hung.
     """
     if ref_arm is None:
@@ -623,38 +719,78 @@ def _sync_topology(arm_obj, plan, ref_arm):
     ref_bones = ref_arm.data.bones
     produced = {dst for _src, dst in plan.renames}
     produced |= {name for name, _r, _a in plan.inserts}
+    native_names = set(native_names or ())
+    produced |= {b.name for b in arm_obj.data.bones if b.name in native_names}
     if not produced:
         return 0
+
+    def _depth(name):
+        ref, d = ref_bones.get(name), 0
+        while ref is not None and ref.parent is not None:
+            d, ref = d + 1, ref.parent
+        return d
+    order = sorted(produced, key=lambda n: (_depth(n), n))
 
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode='EDIT')
     eb = arm_obj.data.edit_bones
     changed = 0
     try:
-        for name in sorted(produced):
-            bone = eb.get(name)
-            ref = ref_bones.get(name)
-            if bone is None or ref is None or ref.parent is None:
-                continue
-            want = eb.get(ref.parent.name)
-            # Compared by name: Blender hands out a fresh wrapper per RNA access, so
-            # ``bone.parent is want`` is False even for the same bone.
-            if want is None or want.name == name:
-                continue
-            if bone.parent is not None and bone.parent.name == want.name:
-                continue
-            # A cycle would be silently accepted and then corrupt the rig.
-            walk = want
-            while walk is not None and walk.name != name:
-                walk = walk.parent
-            if walk is not None:
-                continue
-            bone.parent = want
-            bone.use_connect = False
-            changed += 1
+        # A move refused as a cycle can become legal once another bone has moved.
+        for _pass in range(3):
+            moved = 0
+            for name in order:
+                bone = eb.get(name)
+                ref = ref_bones.get(name)
+                if bone is None or ref is None or ref.parent is None:
+                    continue
+                want = eb.get(ref.parent.name)
+                # Compared by name: Blender hands out a fresh wrapper per RNA access,
+                # so ``bone.parent is want`` is False even for the same bone.
+                if want is None or want.name == name:
+                    continue
+                if bone.parent is not None and bone.parent.name == want.name:
+                    continue
+                # A cycle would be silently accepted and then corrupt the rig.
+                walk = want
+                while walk is not None and walk.name != name:
+                    walk = walk.parent
+                if walk is not None:
+                    continue
+                bone.parent = want
+                bone.use_connect = False
+                moved += 1
+            changed += moved
+            if not moved:
+                break
     finally:
         bpy.ops.object.mode_set(mode='OBJECT')
     return changed
+
+
+def _drop_bones(arm_obj, names):
+    """Remove *names* and their vertex groups (an explicit DROP).  Children are kept,
+    re-hung on the dropped bone's parent.  Returns how many bones went."""
+    names = set(names)
+    for obj in pose_bake.attached_meshes(arm_obj):
+        for vg in [vg for vg in obj.vertex_groups if vg.name in names]:
+            obj.vertex_groups.remove(vg)
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode='EDIT')
+    gone = 0
+    try:
+        eb = arm_obj.data.edit_bones
+        for name in sorted(names):
+            bone = eb.get(name)
+            if bone is None:
+                continue
+            for child in bone.children:
+                child.parent = bone.parent
+            eb.remove(bone)
+            gone += 1
+    finally:
+        bpy.ops.object.mode_set(mode='OBJECT')
+    return gone
 
 
 def _rig_data(arm_obj):
@@ -680,10 +816,14 @@ def _apply_splits(arm_obj, splits):
     return weight_utils.distribute_and_remove(arm_obj, splits)
 
 
-def execute_port(arm_obj, plan, ref_arm=None, correction_set=None, base_names=None):
+def execute_port(arm_obj, plan, ref_arm=None, correction_set=None, base_names=None,
+                 native_names=None):
     """Run *plan* on *arm_obj* (already a copy).  Returns a counts dict."""
     counts = {"merged": 0, "renamed": 0, "inserted": 0, "corrected": 0, "synced": 0,
-              "reparented": 0, "split": 0}
+              "reparented": 0, "split": 0, "dropped": 0}
+
+    if getattr(plan, "drops", None):
+        counts["dropped"] = _drop_bones(arm_obj, plan.drops)
 
     if plan.merges:
         # (keep, delete) is the order merge_weights_and_delete_bones expects; it also
@@ -705,7 +845,7 @@ def execute_port(arm_obj, plan, ref_arm=None, correction_set=None, base_names=No
     # After the insertions: a split's targets are the destination game's twist bones,
     # which is exactly what the insert rules just built.
     counts["split"] = _apply_splits(arm_obj, plan.splits)
-    counts["reparented"] = _sync_topology(arm_obj, plan, ref_arm)
+    counts["reparented"] = _sync_topology(arm_obj, plan, ref_arm, native_names)
 
     # Last, and only when the convention actually changed: the non-base bones follow
     # the base bones they hang off.  Runs after the renames so *base_names* -- which
@@ -847,6 +987,9 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
     replace_original: bpy.props.BoolProperty(
         name="Replace the Original", default=False,
         description="Convert the original in place instead of converting a copy")
+    #: The lossy steps the dialog lists run only once this is ticked; REasy's mesh
+    #: conversion asks the same way (one approval for the whole list).
+    accept_losses: bpy.props.BoolProperty(name="Accept the Listed Steps", default=False)
 
     @classmethod
     def description(cls, context, properties):
@@ -904,42 +1047,129 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
         box = layout.box()
         for icon, text in self._lines:
             box.label(text=text, icon=icon)
+        if getattr(self, "_loss_keys", None):
+            box.prop(self, "accept_losses", text=T("core.port_mapping.accept"))
 
     # ── preflight ──────────────────────────────────────────────────────────────
 
-    def _plan_for(self, arm, ref_arm):
+    def _plan_for(self, arm, ref_arm, shifted=True):
+        """``(plan, cross, mapping)`` for *arm*, or ``(None, None, None)``.
+
+        *ref_arm* is the imported reference during the run; the dialog has none and
+        reads the reference's bone table instead (``_reference_sidecar``), so both
+        build the same mapping.  *shifted*: whether the origin shift has already
+        moved *arm* (the run shifts before planning, the dialog never does).
+        """
         presets = _preset_by_game()
         src, dst = presets.get(self.source_game), presets.get(self.target_game)
-        if not src or not dst:
-            return None, None
-        cross = build_cross_game_map(src, dst)
-        if cross is None:
-            return None, None
-        extra = mhws_insert_rules() if self.target_game == "MHWS" else None
+        if not dst:
+            return None, None, None
+        dz = 0.0 if shifted else origin_shift(self.source_game, self.target_game)
+        if ref_arm is not None:
+            # The run moved the rig by object location a moment ago, and the
+            # reference was just imported: matrix_world is stale until this.
+            bpy.context.view_layer.update()
+            dst_bones = _rig_bones(ref_arm)
+        else:
+            dst_bones = _reference_sidecar(self.target_game, self.reference_skeleton) or []
+        weights = ({}, [], {}) if self.skeleton_only else _weight_data(arm)
+        mapping, cross = build_port_mapping(
+            self.source_game, self.target_game, _rig_bones(arm, dz), dst_bones,
+            weights[0], src, dst, fixed=PLUMBING_BONES)
+        extra = {}
+        src_native = ref_model.load_base_bones(self.source_game)
 
         # 扭转链需要**两具**骨架的几何：链的成员按结构找、按归一化位置 t 排序，
-        # 而 t 只能从真实骨架量。所以没有参考骨架时这一步整个跳过，预检也就看不到
-        # splits——预检本来也没有 dst_bones，插骨那一项同样是近似值。
+        # 而 t 只能从真实骨架量。对话框没有导入参考骨架，用它的骨骼表代替
+        # （t 是归一化投影，与骨架所在的坐标系无关）。
         twist_transfer = None
         self._twist_reports = {}
-        if ref_arm is not None:
+        ref_rig = None
+        if dst_bones:
+            ref_rig = {"positions": {b.name: b.head for b in dst_bones if b.head is not None},
+                       "parents": {b.name: (b.parent or None) for b in dst_bones}}
+        if ref_rig is not None and src:
             src_m, dst_m = BoneMapManager(), BoneMapManager()
             if src_m.load_preset(src) and dst_m.load_preset(dst):
                 segments = twist_chain.segments_from_presets(src_m, dst_m)
+                # 源侧只认游戏自己的扭转骨（原生骨架或预设里有的）；模型自加的、
+                # 名字带 twist 的骨原样保留。
+                src_known = set(src_native or ()) | _preset_all_names(src_m)
                 twist_transfer, self._twist_reports = twist_chain.plan_transfers(
-                    _rig_data(arm), _rig_data(ref_arm), segments)
+                    _rig_data(arm), ref_rig, segments,
+                    src_filter=lambda n: twist_chain.is_twist_name(n) and n in src_known)
+                # 目标扭转骨源里没有时按参考骨架插入（名字和位置逐角色不同，只能
+                # 从参考骨架量）。规则表里已有的（RE9 的三等分）优先。
+                table = insert_rules_for(self.target_game)
+                extra.update((n, r) for n, r in
+                             twist_chain.reference_insert_rules(ref_rig, segments).items()
+                             if n not in table)
+        # 源链比目标链短（MHRise 2 节脊柱 1 节颈 → 3 + 2 节，或只有 1 节颈的非 RE 骨架）：
+        # 两端对两端后，目标链中间的骨没有来源。动画照样驱动它们，子骨的动画相对父骨，
+        # 缺一节头就会偏，所以按参考骨架的比例插在相邻两节之间。规则表已有的优先。
+        table = insert_rules_for(self.target_game)
+        extra.update((name, ("fraction", gap)) for name, gap in mapping.chain_gaps().items()
+                     if name not in table and name not in extra)
+        if self.target_game == "MHWS":
+            extra.update(mhws_insert_rules())
 
+        main_names = (_preset_main_names(src) if src else
+                      {r.source for r in mapping.rows if r.origin == port_mapping.ROLE})
         plan = build_port_plan(
-            [b.name for b in arm.data.bones], cross,
-            src_main_names=_preset_main_names(src),
-            dst_bones=({b.name for b in ref_arm.data.bones}
-                       if ref_arm is not None else None),
-            extra_rules=extra,
+            [b.name for b in arm.data.bones], cross, dst_game=self.target_game,
+            src_main_names=main_names,
+            dst_bones=({b.name for b in dst_bones} if dst_bones else None),
+            extra_rules=extra or None,
             src_parents={b.name: (b.parent.name if b.parent else None)
                          for b in arm.data.bones},
-            src_native_bones=ref_model.load_base_bones(self.source_game),
-            twist_transfer=twist_transfer)
-        return plan, cross
+            twist_transfer=twist_transfer,
+            merge_into=mapping.merges(), drop_bones=mapping.dropped())
+        return plan, cross, mapping
+
+    def _losses(self, arm, plan):
+        """port_losses for *arm* against the target's limits."""
+        prof = _target_profile(self.target_game)
+        weights = ({}, [], {}) if self.skeleton_only else _weight_data(arm)
+        return port_mapping.port_losses(plan, weights, prof.max_weights_per_vertex,
+                           prof.max_deform_bones)
+
+    def _unlisted_key(self, arm):
+        return (arm.name, self.target_game, self.reference_skeleton)
+
+    def _loss_lines(self, losses):
+        if not losses:
+            return [('INFO', T("core.port_mapping.no_losses"))]
+        lines = [('ERROR', T("core.port_mapping.loss_header"))]
+        prof = _target_profile(self.target_game)
+        texts, hidden, merges_shown = [], 0, 0
+        for _key, kind, detail in losses:
+            if kind == "merge":
+                srcs, dst, n = detail
+                text = T("core.port_mapping.loss_merge").format(
+                    sources=", ".join(srcs), target=dst, n=n)
+            elif kind == "drop":
+                srcs, _dst, n = detail
+                text = T("core.port_mapping.loss_drop").format(source=srcs[0], n=n)
+            elif kind == "influences":
+                over, worst = detail
+                text = T("core.port_mapping.loss_influences").format(
+                    n=over, limit=prof.max_weights_per_vertex, worst=worst)
+            else:
+                mesh, n = detail
+                text = T("core.port_mapping.palette").format(
+                    mesh=mesh, n=n, limit=prof.max_deform_bones, game=self.target_game)
+            texts.append(text)
+            # Weight cuts, drops and palette overflows always show; merges up to a
+            # screenful, the rest go to the console.
+            if kind == "merge" and merges_shown >= 8:
+                hidden += 1
+                continue
+            merges_shown += kind == "merge"
+            lines.append(('DOT', text))
+        if hidden:
+            lines.append(('DOT', T("core.port_mapping.loss_more").format(n=hidden)))
+        print("[Modding Toolkit] port losses:\n  " + "\n  ".join(texts))
+        return lines
 
     def _source_armature(self):
         """``(armature, error_line)`` for whichever way the source was chosen.
@@ -968,6 +1198,7 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
     def _preflight(self, context):
         self._lines = []
         self._blocked = True
+        self._loss_keys = set()
         arm, err = self._source_armature()
         if err is not None:
             self._lines = [err]
@@ -982,7 +1213,7 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
                     found=code, expected=self.source_game))]
                 return
 
-        plan, _cross = self._plan_for(arm, None)
+        plan, _cross, mapping = self._plan_for(arm, None, shifted=False)
         if plan is None:
             self._lines = [('ERROR', T("core.mesh_port_ops.pick_target"))]
             return
@@ -1010,6 +1241,30 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
         if cross_convention and (not self.reference_skeleton
                                  or self.reference_skeleton == "NONE"):
             self._lines.append(('ERROR', T("core.mesh_port_ops.need_reference")))
+        counts = mapping.counts()
+        self._lines.append(('INFO', T("core.port_mapping.stat_mapping").format(
+            role=counts.get(port_mapping.ROLE, 0) + counts.get(port_mapping.FALLBACK, 0),
+            preset=counts.get(port_mapping.PRESET, 0),
+            other=sum(counts.get(k, 0) for k in (port_mapping.EXACT, port_mapping.NAME,
+                                                  port_mapping.POSITION)),
+            merged=counts.get(port_mapping.MERGE, 0), added=counts.get(port_mapping.ADD, 0))))
+        if mapping.families:
+            self._lines.append(('INFO', T("core.port_mapping.families").format(
+                src=mapping.families[0], dst=mapping.families[1])))
+        else:
+            self._lines.append(('ERROR', T("core.port_mapping.no_roles")))
+        if mapping.conflicts:
+            self._lines.append(('INFO', T("core.port_mapping.conflict").format(
+                n=len(mapping.conflicts),
+                names=", ".join(f"{c.source}->{c.chosen}" for c in mapping.conflicts[:4]))))
+        if _reference_sidecar(self.target_game, self.reference_skeleton) is None:
+            self._lines.append(('INFO', T("core.port_mapping.unchecked")))
+        losses = self._losses(arm, plan)
+        listed = {key for key, _k, _d in losses}
+        losses += [l for l in _UNLISTED.get(self._unlisted_key(arm), ())
+                   if l[0] not in listed]
+        self._loss_keys = {key for key, _k, _d in losses}
+        self._lines.extend(self._loss_lines(losses))
         if plan.ok:
             self._lines.append(('CHECKMARK', T("core.mesh_port_ops.all_resolved")))
         self._blocked = not plan.ok
@@ -1020,6 +1275,19 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
         arm, err = self._source_armature()
         if err is not None:
             self.report({'ERROR'}, err[1])
+            return {'CANCELLED'}
+
+        # What the dialog listed, recomputed here the same way: the approval covers
+        # exactly this list.  Checked before anything is copied.
+        plan, _cross, _mapping = self._plan_for(arm, None, shifted=False)
+        if plan is None:
+            self.report({'ERROR'}, T("core.mesh_port_ops.pick_target"))
+            return {'CANCELLED'}
+        self._origin_key = self._unlisted_key(arm)
+        self._approved = {key for key, _k, _d in self._losses(arm, plan)}
+        self._approved |= {l[0] for l in _UNLISTED.get(self._origin_key, ())}
+        if self._approved and not self.accept_losses:
+            self.report({'ERROR'}, T("core.port_mapping.need_accept"))
             return {'CANCELLED'}
 
         # Everything below either writes through bpy.data directly (new
@@ -1122,7 +1390,7 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
             ref_arm = import_reference_armature(_REF_DIRS.get(self.target_game, ""),
                                                 self.reference_skeleton)
         try:
-            plan, cross = self._plan_for(arm, ref_arm)
+            plan, cross, _mapping = self._plan_for(arm, ref_arm)
             if plan is None:
                 self.report({'ERROR'}, T("core.mesh_port_ops.pick_target"))
                 return {'CANCELLED'}
@@ -1182,8 +1450,30 @@ class MODDER_OT_PortMeshCrossGame(bpy.types.Operator):
                     names=", ".join(plan.splits_unbacked[:4])))
                 return {'CANCELLED'}
 
+            # Nothing lossy that the user was not shown.  The dialog read the
+            # reference's bone table; the reference itself only differs from it if
+            # the table is stale or missing.
+            approved = getattr(self, "_approved", None)
+            if approved is not None:
+                new = [l for l in self._losses(arm, plan) if l[0] not in approved]
+                if new:
+                    _UNLISTED[getattr(self, "_origin_key", None)] = new
+                    self.report({'ERROR'}, T("core.port_mapping.loss_changed").format(
+                        names="; ".join(f"{l[1]} {', '.join(map(str, l[0][1:]))}"
+                                        for l in new[:4])))
+                    return {'CANCELLED'}
+
             base_names = set(cross.mapping.values()) | {n for n, _r, _a in plan.inserts}
-            counts = execute_port(arm, plan, ref_arm, correction_set, base_names)
+            counts = execute_port(arm, plan, ref_arm, correction_set, base_names,
+                                  ref_model.load_base_bones(self.target_game))
+            # Merges and splits add influences per vertex; the target's export limit
+            # (RE4 8, MHWS 12) is applied here, the same way the export autofix does,
+            # so what the user sees after the port is what will be written.
+            from . import export_autofix
+            limit = _target_profile(self.target_game).max_weights_per_vertex
+            for obj in pose_bake.attached_meshes(arm):
+                if obj.type == 'MESH':
+                    export_autofix._clean_weights(obj, limit)
             if self.target_game == "RE9":
                 # The port above put the rig in RE9's file axes, as it always has.
                 # Where the installed REME can convert them back on export, show it
