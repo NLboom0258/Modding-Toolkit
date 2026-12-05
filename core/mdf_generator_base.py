@@ -1265,16 +1265,9 @@ def guess_best_preset(material_name, preset_items):
 def _write_exact_rgba(arr, out_path_no_ext):
     """Write an (h, w, 4) float array in 0..1 to a TGA, returning its path.
 
-    TGA rather than PNG because a staging file only has to survive one hop to
-    texconv inside the same process: an 18-byte header plus raw pixels, no
-    deflate, and still 8 bits per channel -- so the bytes reaching the block
-    compressor are the ones a PNG would have carried anyway.
-    The one hazard TGA has, a uniformly-zero alpha read back as fully opaque, is
-    precisely what a solid colour produces; core/tga_file.py answers it by tagging
-    our own staging files with an ID that texconv_native turns into
-    -tgazeroalpha.
-    And not DDS, because slot_resolver.write_slot_tex dispatches on the extension
-    and .dds takes the passthrough branch, shipping uncompressed.
+    TGA rather than PNG because slot_resolver.write_slot_tex dispatches on the
+    extension and .tga takes the normal texconv route (unlike .dds, which would
+    take the passthrough branch and ship uncompressed).
     """
     from .tga_file import write_tga_rgba8
     out_path = out_path_no_ext + '.tga'

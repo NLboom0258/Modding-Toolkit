@@ -206,17 +206,11 @@ def convert_to_dds(filepath, dxgi_format_name, out_dir, generate_mips=True,
     """Convert an image (PNG/TGA/DDS/etc, whatever texconv itself supports) to a
     DX10-header DDS using the given DXGI format name (e.g. "BC7_UNORM_SRGB").
 
-    Treat sRGB output as encoded colour input too.  DirectXTex reads a format's
-    sRGB bit as a *colour space*, not a label: given a non-sRGB input and an
-    _SRGB destination it applies a linear->sRGB encode.  Measured with a flat
-    128,64,200 source, texconv turned it into 188,137,229 (R8G8B8A8_UNORM_SRGB,
-    directly readable from the file) and produced a BC7 payload differing from
-    BC7_UNORM's for the same source.  ``-srgb`` declares both sides encoded, so
-    the two cancel exactly: measured byte-identical BC7 payloads against
-    BC7_UNORM, and values that round-trip unchanged.  The mirror direction needs
-    it as well -- an _SRGB DDS source going to a linear format would otherwise be
-    decoded on the way in -- so either side being sRGB is enough; see
-    _is_srgb_source for the DDS half.
+    Treat sRGB output as encoded color input too. Setting an sRGB output format
+    without -srgb makes texconv encode untagged PNG/TGA bytes as if they were
+    linear, brightening the result. -srgb marks both sides of the conversion so
+    the top-level encoded values round-trip, while resizing and mip filtering
+    can operate in linear light. Linear/data formats do not receive this flag.
 
     Callers must still pass the format matching the texture's *role*, since that
     tag is what the shader honours (see core/mdf_tex_processor_base.py's
@@ -277,9 +271,9 @@ def convert_to_dds(filepath, dxgi_format_name, out_dir, generate_mips=True,
 
 #: TGA header: id_length, colour_map_type, image_type(2=uncompressed true-colour),
 #: colour map spec (5B, unused), x/y origin, width, height, depth, descriptor.
-#: The documented TGA spec, spelled out here because nothing else in the addon
-#: reads TGA any more -- texconv is asked for it as an *output* format precisely
-#: because it is the one an image library is not needed to decode.
+#: Mirrors core/tga_file.py's own _HEADER_STRUCT_FMT -- kept separate rather than
+#: imported since that module writes only, this reads only, and the two staying
+#: in sync is trivially checked by inspection (both are the documented TGA spec).
 _TGA_HEADER = struct.Struct('<BBB5s2H2HBB')
 
 
@@ -313,10 +307,10 @@ def convert_to_raw_rgba(filepath, out_dir, verbose=False, allow_slow_codec=False
     just handed back as pixels instead of a file -- for callers that want to
     do further numpy processing (e.g. convert_to_dds_area_mips below) without
     depending on PIL, which Blender's bundled Python does not ship.  Routes
-    through TGA rather than PNG for exactly that reason: TGA is the one format
-    this addon can read with a few lines of struct (see _read_tga_rgba8 below),
-    whereas decoding PNG's DEFLATE stream from scratch would mean reimplementing
-    part of zlib's inflate.
+    through TGA rather than PNG for exactly that reason: this addon already
+    carries a trivial TGA reader/writer (core/tga_file.py) for the same "no
+    image library available" constraint, whereas decoding PNG's DEFLATE stream
+    from scratch would mean reimplementing part of zlib's inflate.
     """
     _ensure_com_initialized()
     dll = _load_dll()
